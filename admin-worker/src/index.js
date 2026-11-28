@@ -37,7 +37,7 @@ const adminHeaders={
   'x-content-type-options':'nosniff',
   'x-frame-options':'DENY',
   'referrer-policy':'strict-origin-when-cross-origin',
-  'content-security-policy':"default-src 'none'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' https://*.tile.openstreetmap.org https://unpkg.com data: blob:; connect-src 'self' https://*.tile.openstreetmap.org; font-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  'content-security-policy':"default-src 'none'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://server.arcgisonline.com https://unpkg.com data: blob:; connect-src 'self' https://*.tile.openstreetmap.org; font-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 };
 export default {
   async fetch(request,env,ctx){

@@ -11,9 +11,13 @@
 <div id="app">
   <header class="topbar">
     <div class="brand"><span class="brand-icon">⌖</span><div><strong>Territorios</strong><small>Mapa colaborativo · Lambayeque</small></div></div>
-    <div class="top-actions"><span id="liveStatus" class="live-pill"><i></i> Conectando</span><button class="icon-btn" id="locateBtn" title="Mi ubicación">◎</button><button class="icon-btn mobile-menu" id="mobileMenu" aria-label="Mostrar menú">☰</button></div>
+    <div class="top-actions"><span id="liveStatus" class="live-pill"><i></i> Conectando</span><button class="icon-btn" id="locateBtn" title="Mi ubicación" aria-label="Mi ubicación">◎</button></div>
   </header>
   <aside class="sidebar" id="sidebar">
+    <button type="button" class="sheet-handle" id="sheetHandle" aria-expanded="false" aria-controls="sidebar">
+      <span class="grip" aria-hidden="true"></span>
+      <span class="sheet-peek"><b>Territorios y puntos</b><small id="sheetSummary">Desliza hacia arriba para ver la lista</small></span>
+    </button>
     <div class="sidebar-body">
       <div class="overline">EXPLORAR EL MAPA</div>
       <h1>Tu territorio, con claridad.</h1>
@@ -33,6 +37,19 @@
     <footer class="side-footer">Cartografía © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> · Datos comunitarios revisados</footer>
   </aside>
   <main id="mapArea"><div id="map" role="application" aria-label="Mapa interactivo de Lambayeque y alrededores"></div>
+    <div class="layer-switch" role="group" aria-label="Tipo de mapa">
+      <button type="button" data-base="calles" aria-pressed="true">Calles</button><button type="button" data-base="satelite" aria-pressed="false">Satélite</button>
+    </div>
+    <div class="legend" id="legend" hidden></div>
+    <div class="selection-bar" id="selectionBar" hidden>
+      <span id="selectionText"></span>
+      <button type="button" class="chip-btn" id="printSelected">Imprimir tarjeta</button>
+      <button type="button" class="chip-btn ghost" id="clearSelection" aria-label="Quitar selección">×</button>
+    </div>
+    <header class="print-header" id="printHeader" aria-hidden="true">
+      <div class="print-num" id="printNum"></div>
+      <div><b id="printTitle"></b><small id="printMeta"></small></div>
+    </header>
     <div class="map-hint" id="mapHint">Desplázate y acerca el mapa para explorar las calles</div>
     <button id="addPointBtn" class="primary-btn floating-add">＋ Sugerir punto</button>
   </main>

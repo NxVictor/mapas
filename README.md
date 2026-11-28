@@ -7,6 +7,11 @@
 ## Qué incluye
 
 - Mapa real con calles y edificios visibles mediante Leaflet + OpenStreetMap.
+- Vista **satélite** (imágenes de Esri World Imagery, con nombres de calles) con botón Calles/Satélite; se recuerda la elección.
+- **Un color por localidad**, números grandes sobre cada territorio y leyenda en el mapa.
+- Al elegir un territorio se **resalta** y los demás se atenúan; enlace directo `/#territorio-12`.
+- **Tarjeta de impresión** A4 por territorio (número, localidad, fecha y mapa).
+- En el celular, **panel inferior deslizable** con la lista de territorios y puntos.
 - Navegación inicial: Lambayeque, Mochumí, Túcume, Íllimo, Pacora y Mórrope. Se puede navegar fuera de estas localidades.
 - Polígonos de territorios con números, visibilidad controlada y edición por el administrador.
 - Puntos de referencia que solo se publican al ser aprobados.

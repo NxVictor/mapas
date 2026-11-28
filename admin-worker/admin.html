@@ -37,10 +37,11 @@ const cities={'Lambayeque':[-6.704,-79.908],'Mochumí':[-6.54778,-79.865],'Túcu
 const map=L.map('map').setView(cities.Lambayeque,14);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
 const fg=new L.FeatureGroup().addTo(map),pointMarkers=new L.LayerGroup().addTo(map);
-let territories=[],points=[],selectedId=null,selectedLayer=null,pId=null,placingPoint=false;
+let territories=[],points=[],selectedId=null,selectedLayer=null,pId=null,placingPoint=false,unsaved=false;
+window.addEventListener('beforeunload',e=>{if(unsaved){e.preventDefault();e.returnValue='';}});
 const draw=new L.Control.Draw({position:'topright',draw:{polygon:{allowIntersection:false,showArea:true,shapeOptions:{color:'#157457'}},polyline:false,rectangle:false,circle:false,marker:false,circlemarker:false},edit:{featureGroup:fg,remove:false}});map.addControl(draw);
 const setStatus=(message)=>{$('status').textContent=message;};
-const layerFor=(t)=>{const x=L.geoJSON({type:'Feature',geometry:t.geometry,properties:{}}).getLayers()[0];x.setStyle({color:t.published?'#14785b':'#9c8259',fillOpacity:.15,weight:3});const tag=document.createElement('span');tag.textContent='#'+t.number;x.bindTooltip(tag,{permanent:true,direction:'center'});x.on('click',()=>selectTerritory(t.id));return x;};
+const layerFor=(t)=>{let x;try{x=L.geoJSON({type:'Feature',geometry:t.geometry,properties:{}}).getLayers()[0];}catch(_){return null;}if(!x)return null;x.setStyle({color:t.published?'#14785b':'#9c8259',fillOpacity:.15,weight:3});const tag=document.createElement('span');tag.textContent='#'+t.number;x.bindTooltip(tag,{permanent:true,direction:'center'});x.on('click',()=>selectTerritory(t.id));return x;};
 async function api(path,opts={}){
  const r=await fetch(path,{...opts,headers:{...(opts.body?{'content-type':'application/json'}:{}),...(opts.headers||{})},cache:'no-store'});
  let v;try{v=await r.json();}catch(_){throw Error('Respuesta no válida del servidor.');}
@@ -49,7 +50,7 @@ async function api(path,opts={}){
 async function reload(){try{
  const data=await api('/api/admin/all');territories=data.territories;points=data.points;
  fg.clearLayers();pointMarkers.clearLayers();
- for(const t of territories){const layer=layerFor(t);layer._territoryId=t.id;fg.addLayer(layer);}
+ for(const t of territories){const layer=layerFor(t);if(!layer)continue;layer._territoryId=t.id;fg.addLayer(layer);}
  for(const p of points.filter(x=>x.status==='approved')){
   const m=L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',weight:2,fillColor:'#e28a3c',fillOpacity:1});const safe=document.createElement('strong');safe.textContent=p.title;m.bindPopup(safe);pointMarkers.addLayer(m);
  }
@@ -90,14 +91,15 @@ map.on(L.Draw.Event.CREATED,e=>{
  if(selectedLayer&&!selectedId)fg.removeLayer(selectedLayer);
  resetTerritory();selectedLayer=e.layer;fg.addLayer(selectedLayer);
  $('selectedText').textContent='Nuevo contorno dibujado. Indica localidad y número; por seguridad se guardará oculto hasta publicarlo.';
- setStatus('Nuevo polígono listo para guardar.');
+ setStatus('Nuevo polígono listo para guardar.');unsaved=true;
 });
-map.on(L.Draw.Event.EDITED,()=>setStatus('Contornos modificados. Selecciona cada territorio editado y pulsa Guardar.'));
+map.on(L.Draw.Event.EDITED,e=>{unsaved=true;const ids=[];e.layers.eachLayer(l=>{const t=territories.find(x=>x.id===l._territoryId);if(t)ids.push('#'+t.number);});setStatus('Contornos modificados sin guardar: '+(ids.join(', ')||'nuevo')+'. Selecciona cada uno y pulsa Guardar.');});
 $('locality').addEventListener('change',()=>{map.setView(cities[$('locality').value],14);});
 $('resetTerritory').addEventListener('click',resetTerritory);
 $('saveTerritory').addEventListener('click',async()=>{
  if(!selectedLayer)return setStatus('Primero dibuja o selecciona un polígono.');
  const number=Number($('number').value),locality=$('locality').value;
+ if(!Number.isInteger(number)||number<1)return setStatus('Escribe un número de territorio válido (1 o mayor).');
  const published=$('publish').checked;
  if(published&&!confirm('¿Confirmas que este límite se puede publicar y NO revela la ubicación ni distribución de personas sordas?'))return;
  const payload={number,locality,published,geometry:selectedLayer.toGeoJSON().geometry};
@@ -105,7 +107,7 @@ $('saveTerritory').addEventListener('click',async()=>{
   const response=await api(selectedId?`/api/admin/territories/${selectedId}`:'/api/admin/territories',{
    method:selectedId?'PUT':'POST',body:JSON.stringify(payload)
   });
-  selectedId=selectedId||response.id;setStatus('Territorio guardado correctamente.');await reload();
+  selectedId=selectedId||response.id;unsaved=false;setStatus('Territorio guardado correctamente.');await reload();
  }catch(e){setStatus(e.message);}
 });
 $('deleteTerritory').addEventListener('click',async()=>{

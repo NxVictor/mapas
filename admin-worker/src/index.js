@@ -5,19 +5,28 @@ const fail=(message,status=400)=>send({error:message},status);
 const isCoord=(lat,lng)=>Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-18.5&&lat<=0&&lng>=-82.5&&lng<=-68;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const categories=new Set(['referencia','acceso','servicio','otro']);
+// Errores de validación: su mensaje se muestra tal cual al administrador.
+class ValidationError extends Error{}
+const invalid=(message)=>new ValidationError(message);
+// Repara geometrías guardadas por la versión 1.1.0, que omitía un nivel de corchetes.
+const readGeometry=(text)=>{
+  const g=JSON.parse(text);
+  if(g?.type==='Polygon'&&Array.isArray(g.coordinates)&&typeof g.coordinates[0]?.[0]==='number') return {type:'Polygon',coordinates:[g.coordinates]};
+  return g;
+};
 function normalizeTerritory(body){
   const number=Number(body.number);
   const locality=typeof body.locality==='string'?body.locality.trim():'';
   const geometry=body.geometry;
-  if(!Number.isInteger(number)||number<1||number>999999||locality.length<2||locality.length>70) throw Error('Número o localidad inválidos.');
-  if(!geometry||geometry.type!=='Polygon'||!Array.isArray(geometry.coordinates)||geometry.coordinates.length!==1) throw Error('Se requiere un polígono simple.');
+  if(!Number.isInteger(number)||number<1||number>999999||locality.length<2||locality.length>70) throw invalid('Número o localidad inválidos.');
+  if(!geometry||geometry.type!=='Polygon'||!Array.isArray(geometry.coordinates)||geometry.coordinates.length!==1) throw invalid('Se requiere un polígono simple.');
   const ring=geometry.coordinates[0];
-  if(!Array.isArray(ring)||ring.length<4||ring.length>2500) throw Error('Polígono inválido: mínimo tres vértices.');
-  if(!ring.every(x=>Array.isArray(x)&&x.length===2&&isCoord(Number(x[1]),Number(x[0])))) throw Error('Coordenadas inválidas o fuera de Perú.');
-  if(ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1]) throw Error('El contorno debe estar cerrado.');
-  if(new Set(ring.slice(0,-1).map(x=>x.join(','))).size<3) throw Error('El polígono debe tener tres vértices diferentes.');
+  if(!Array.isArray(ring)||ring.length<4||ring.length>2500) throw invalid('Polígono inválido: mínimo tres vértices.');
+  if(!ring.every(x=>Array.isArray(x)&&x.length===2&&isCoord(Number(x[1]),Number(x[0])))) throw invalid('Coordenadas inválidas o fuera de Perú.');
+  if(ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1]) throw invalid('El contorno debe estar cerrado.');
+  if(new Set(ring.slice(0,-1).map(x=>x.join(','))).size<3) throw invalid('El polígono debe tener tres vértices diferentes.');
   const published=body.published===true?1:0;
-  return {number,locality,geometry:JSON.stringify({type:'Polygon',coordinates:ring}),published};
+  return {number,locality,geometry:JSON.stringify({type:'Polygon',coordinates:[ring.map(([lng,lat])=>[Number(lng),Number(lat)])]}),published};
 }
 async function broadcast(env){
   try{await env.LIVE.getByName('mapa-publico').fetch('https://internal/broadcast',{method:'POST'});}catch(_){/* Permite reintento mediante recarga del mapa. */}
@@ -50,7 +59,7 @@ export default {
           env.PUBLIC_DB.prepare('SELECT id,locality,number,geometry,published,updated_at FROM territories ORDER BY locality,number LIMIT 2000').all(),
           env.PUBLIC_DB.prepare('SELECT id,lat,lng,title,category,description,status,created_at FROM points ORDER BY created_at DESC LIMIT 2000').all()
         ]);
-        return send({territories:(t.results||[]).map(x=>({...x,geometry:JSON.parse(x.geometry)})),points:p.results||[]});
+        return send({territories:(t.results||[]).map(x=>({...x,geometry:readGeometry(x.geometry)})),points:p.results||[]});
       }
       if(url.pathname==='/api/admin/territories'&&method==='POST'){
         const x=normalizeTerritory(await request.json());
@@ -110,7 +119,8 @@ export default {
       }
       return fail('Ruta no encontrada.',404);
     }catch(e){
-      if(e?.message?.startsWith('Número')||e?.message?.startsWith('Se requiere un polígono')||e?.message?.startsWith('Polígono')||e?.message?.startsWith('Coordenadas')||e?.message?.startsWith('El contorno')||e?.message?.startsWith('El polígono')) return fail(e.message,400);
+      if(e instanceof ValidationError) return fail(e.message,400);
+      if(e instanceof SyntaxError) return fail('JSON inválido.',400);
       if(String(e?.message||'').includes('UNIQUE constraint failed'))return fail('Ya existe un territorio con ese número.',409);
       return fail('No se pudo guardar. Revisa los datos e inténtalo otra vez.',500);
     }

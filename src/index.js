@@ -6,6 +6,12 @@ const json = (data, status=200, headers={}) => new Response(JSON.stringify(data)
 const error = (message, status=400) => json({error:message}, status);
 const isCoord = (lat,lng) => Number.isFinite(lat) && Number.isFinite(lng) && lat>=-18.5 && lat<=0 && lng>=-82.5 && lng<=-68;
 const CATEGORIES = new Set(['referencia','acceso','servicio','otro']);
+// Repara geometrías guardadas por la versión 1.1.0, que omitía un nivel de corchetes.
+const readGeometry = (text) => {
+  const g = JSON.parse(text);
+  if (g?.type === 'Polygon' && Array.isArray(g.coordinates) && typeof g.coordinates[0]?.[0] === 'number') return {type:'Polygon', coordinates:[g.coordinates]};
+  return g;
+};
 
 export default {
   async fetch(request, env) {
@@ -31,7 +37,7 @@ export default {
           env.PUBLIC_DB.prepare("SELECT id,lat,lng,title,category,description,updated_at FROM points WHERE status='approved' ORDER BY created_at DESC LIMIT 1000").all()
         ]);
         return json({
-          territories: (t.results||[]).map(x=>({...x,geometry:JSON.parse(x.geometry)})),
+          territories: (t.results||[]).map(x=>({...x,geometry:readGeometry(x.geometry)})),
           points: p.results||[]
         });
       }
@@ -49,7 +55,8 @@ export default {
         if (!env.TURNSTILE_SECRET || !env.TURNSTILE_SITE_KEY) return error('Aportes no habilitados: falta configurar Turnstile.',503);
         if (!(request.headers.get('content-type')||'').includes('application/json')) return error('Se requiere JSON.',415);
         if (Number(request.headers.get('content-length')||0)>10000) return error('Solicitud demasiado grande.',413);
-        const body = await request.json();
+        let body;
+        try { body = await request.json(); } catch (_) { return error('JSON inválido.'); }
         const lat=Number(body.lat),lng=Number(body.lng);
         const title=typeof body.title==='string' ? body.title.trim() : '';
         const description=typeof body.description==='string' ? body.description.trim() : '';

@@ -23,7 +23,9 @@ Abre en un editor de texto (Bloc de notas/VS Code) estos dos archivos de la carp
 - `wrangler.jsonc` (raíz del repositorio — mapa público).
 - `admin-worker/wrangler.jsonc` (panel administrativo).
 
-Busca `REEMPLAZAR_UUID_D1` en **ambos** y sustitúyelo por el **mismo UUID de la base D1** copiado en el paso 1. No modifiques `binding`, `name`, `script_name` ni `class_name`. Guarda ambos archivos.
+Busca `REEMPLAZAR_UUID_D1` en **ambos** y sustitúyelo por el **mismo UUID de la base D1** copiado en el paso 1.
+
+> **Versión 1.2.0:** ambos archivos ya contienen el UUID `f3d80d31-772a-43f5-9c38-6562771da4e5`. Si creas una base D1 nueva, sustitúyelo en los dos; deben ser **idénticos**. No modifiques `binding`, `name`, `script_name` ni `class_name`. Guarda ambos archivos.
 
 La parte relevante debe verse así (ejemplo, cambia el UUID):
 

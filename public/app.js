@@ -13,9 +13,10 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
   maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
 L.control.zoom({position:'bottomright'}).addTo(map);
-let territories=[],points=[],siteKey='',tokenWidget=null,pickMode=false,selectedLatLng=null,tempMarker=null,liveSocket=null;
+let territories=[],points=[],siteKey='',tokenWidget=null,pickMode=false,selectedLatLng=null,tempMarker=null,liveSocket=null,myLocation=null;
 const territoryLayers=L.featureGroup().addTo(map), pointLayers=L.layerGroup().addTo(map);
 const territoryMap=new Map();
+let lastData='';
 const showHint=(text)=>{$('mapHint').textContent=text;};
 const closeMobile=()=>{$('sidebar').classList.remove('open');};
 function makeEl(tag,cls,content){const el=document.createElement(tag);if(cls)el.className=cls;if(content!==undefined)el.textContent=content;return el;}
@@ -30,7 +31,8 @@ function render(){
   $('countTerritories').textContent=String(visibleT.length);
   if(!visibleT.length)list.append(makeEl('p','empty','No hay territorios publicados en esta localidad.'));
   for(const t of visibleT){
-    const layer=L.geoJSON({type:'Feature',geometry:t.geometry,properties:{}},{
+    let layer;
+    try{layer=L.geoJSON({type:'Feature',geometry:t.geometry,properties:{}},{
       style:{color:'#187b60',weight:3,fillColor:'#48a882',fillOpacity:.17},
       onEachFeature:(_,l)=>{
         const popup=makeEl('div');popup.append(makeEl('b','',`Territorio #${t.number}`),makeEl('p','',t.locality));
@@ -39,9 +41,8 @@ function render(){
         popup.append(print);l.bindPopup(popup);
         const label=makeEl('span','territory-label',`#${t.number}`);
         l.bindTooltip(label,{permanent:true,direction:'center',className:'territory-tooltip'});
-        l.on('click',()=>{if(pickMode)return;});
       }
-    }).addTo(territoryLayers);
+    }).addTo(territoryLayers);}catch(_){continue;}
     territoryMap.set(t.id,layer);
     const b=makeEl('button','territory-item');b.type='button';
     b.append(makeEl('span','territory-number',String(t.number)));
@@ -64,15 +65,21 @@ async function loadData(){
   try{
     const response=await fetch('/api/data',{cache:'no-store'});
     if(!response.ok)throw Error('No se pudieron consultar los territorios.');
-    const data=await response.json();territories=Array.isArray(data.territories)?data.territories:[];points=Array.isArray(data.points)?data.points:[];
-    render();
+    const data=await response.json();
+    const next=JSON.stringify([data.territories,data.points]);
+    if(next===lastData)return; // Sin cambios: no cerrar popups ni redibujar.
+    lastData=next;
+    territories=Array.isArray(data.territories)?data.territories:[];points=Array.isArray(data.points)?data.points:[];
+    render();showHint('Desplázate y acerca el mapa para explorar las calles');
   }catch(err){showHint('No se pudo actualizar el mapa; reintentando…');}
 }
 async function initialize(){
   try{const r=await fetch('/api/config');const cfg=await r.json();siteKey=cfg.turnstileSiteKey||'';}
   catch(_){siteKey='';}
   if(!siteKey){$('contributionHelp').textContent='Los aportes quedarán habilitados cuando se configure Turnstile en Cloudflare.';}
-  await loadData();connectLive();setInterval(loadData,60000);
+  await loadData();connectLive();
+  setInterval(()=>{if(!document.hidden)loadData();},60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadData();});
 }
 function connectLive(){
   try{
@@ -83,7 +90,7 @@ function connectLive(){
       if(liveSocket!==socket)return;
       $('liveStatus').classList.remove('online');$('liveStatus').lastChild.textContent=' Reconectando';setTimeout(connectLive,4000);
     });
-    socket.addEventListener('error',()=>{socket.close();});
+    socket.addEventListener('error',()=>{try{socket.close();}catch(_){}});
   }catch(_){setTimeout(connectLive,6000);}
 }
 $('locality').addEventListener('change',()=>{const v=$('locality').value;if(v!=='all')map.setView(locations[v],14);render();closeMobile();});
@@ -91,7 +98,10 @@ $('categoryFilter').addEventListener('change',render);
 $('mobileMenu').addEventListener('click',()=>$('sidebar').classList.toggle('open'));
 $('locateBtn').addEventListener('click',()=>map.locate({setView:true,maxZoom:17,enableHighAccuracy:true}));
 map.on('locationerror',()=>showHint('No se pudo obtener tu ubicación. Revisa el permiso del navegador.'));
-map.on('locationfound',e=>L.circleMarker(e.latlng,{radius:8,color:'#176e54',weight:3,fillColor:'#b5e6cf',fillOpacity:1}).addTo(map).bindPopup('Ubicación aproximada del dispositivo').openPopup());
+map.on('locationfound',e=>{
+  if(myLocation)map.removeLayer(myLocation);
+  myLocation=L.circleMarker(e.latlng,{radius:8,color:'#176e54',weight:3,fillColor:'#b5e6cf',fillOpacity:1}).addTo(map).bindPopup('Ubicación aproximada del dispositivo').openPopup();
+});
 $('searchBtn').addEventListener('click',searchPlace);
 $('search').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchPlace();}});
 async function searchPlace(){
